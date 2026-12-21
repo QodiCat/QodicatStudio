@@ -719,7 +719,7 @@ a {
 #preview h3 {
   font-size: 18px;
 }
-#preview img {
+#preview .md-fragment img {
   display: block;
   max-width: 100%;
   height: auto;

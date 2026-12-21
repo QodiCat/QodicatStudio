@@ -20,11 +20,33 @@ const { chromium } = require("playwright-core");
     await click("选题管理");
     await click("看板");
     await p.locator("[title=开始创作]").first().click();
-    await p.fill("[name=body]", "测试正文");
+    const enterBody = async text=>{
+      await p.locator(".cm-content").click();
+      await p.keyboard.press("Control+a");
+      await p.keyboard.insertText(text);
+      await p.locator(".title").click();
+    };
+    await enterBody("测试正文");
     await p.reload();
     await click("内容创作");
     await click("测试");
     assert.equal(await p.inputValue("[name=body]"), "测试正文");
+    assert.equal(await p.locator(".cm-content").count(),1);
+    await p.locator('[title="展开或收起稿件列表"]').click();
+    assert.equal(await p.isVisible("#shelf"),false);
+    await p.locator('[title="展开或收起稿件列表"]').click();
+    await p.selectOption(".writing [name=status]","已发布");
+    assert.match(await p.textContent(".shelf-tabs .on"),/作品集/);
+    await p.selectOption(".writing [name=status]","草稿");
+    await p.locator(".shelf-list button").nth(1).click();
+    await click("测试");
+    assert.equal(await p.inputValue(".writing [name=body]"),"测试正文");
+    await enterBody("## 中文标题\n\n- 第一项\n- 第二项\n\n正文");
+    await p.locator(".md-fragment li").first().click();
+    await p.waitForSelector(".cm-content .md-fragment li",{state:"hidden"});
+    await p.keyboard.insertText("新增");
+    assert.match(await p.inputValue(".writing [name=body]"),/新增/);
+    await enterBody("测试正文");
     // Use Edge's temporary filesystem with the same FileSystemDirectoryHandle API.
     const localFile = p.url();
     const draft = await run(() => JSON.stringify(db));
@@ -43,13 +65,13 @@ const { chromium } = require("playwright-core");
     await run(() => {
       window.showDirectoryPicker = () => navigator.storage.getDirectory();
     });
-    await click("编辑");
+
     await p.locator('[title="选择本地文件夹"]').click();
     await run(() => writeChain);
     await p.waitForFunction(() =>
       document.querySelector("#diskStatus").textContent.startsWith("已保存"),
     );
-    await p.fill(".writing textarea", "## 二级标题\n\n**测试正文**\n\n");
+    await enterBody("## 二级标题\n\n**测试正文**\n\n");
     await p.setInputFiles("#mdImages", "home.png");
     await p.waitForFunction(() => current().body.includes("images/"));
     await run(() => writeChain);
@@ -63,12 +85,12 @@ const { chromium } = require("playwright-core");
     await p.reload();
     await click("内容创作");
     await click("测试");
-    await click("预览");
+
     await p.waitForFunction(
-      () => document.querySelector("#preview img")?.naturalWidth > 0,
+      () => document.querySelector("#preview img[data-local]")?.naturalWidth > 0,
     );
     assert.equal(await p.textContent("#preview strong"), "测试正文");
-    await click("编辑");
+
     await run(async () => {
       const { folder } = await record(active);
       await writeFile(await folder.getFileHandle("正文.md"), "外部修改");
@@ -79,7 +101,7 @@ const { chromium } = require("playwright-core");
       const { folder, last } = await record(active);
       await writeFile(await folder.getFileHandle("正文.md"), last);
     });
-    await p.fill(".writing textarea", "测试正文");
+    await enterBody("测试正文");
     await p.keyboard.press("Control+s");
     await run(() => writeChain);
     await p.goto(localFile);
