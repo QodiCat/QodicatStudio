@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 160">
+<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e0deff"/></linearGradient><path id="s" d="M0 -9 Q1 -1 8 0 Q1 1 0 9 Q-1 1 -8 0 Q-1 -1 0 -9"/></defs>
+<circle cx="367" cy="78" r="73" fill="#fff" opacity=".43"/>
+<path fill="#cbc7ff" d="M10 160Q100 130 168 89T284 91Q370 137 440 75T520 60V160"/>
+<path fill="#ada6f5" d="M84 160Q191 87 292 114T500 82V160"/>
+<path fill="white" d="M89 65q4-11 18-10c2-24 34-26 39-5q17-5 22 15M385 44q3-10 13-8c3-19 26-19 31-4q15-4 18 12"/>
+<g fill="#ffbc52"><use href="#s" x="206" y="48"/><use href="#s" x="372" y="65"/></g><g fill="#8272ea"><use href="#s" x="62" y="106"/><use href="#s" x="185" y="86"/><use href="#s" x="454" y="21"/></g>
+<g stroke="#38305c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#fff" d="M216 144q-43-2-34-36c5-18 21-10 16 3q-5 15 22 13"/>
+<path fill="#8975ef" d="M206 144q1-55 51-55t53 55"/>
+<path fill="#fff" d="M219 58l3-34q2-8 10-3l24 15q15-4 31 0l23-15q6-3 7 5l2 34c21 49-21 57-53 57s-68-13-47-59Z"/>
+<path fill="#ffbfaa" stroke="none" d="M230 48l1-18 15 10m52 0 12-10 1 18"/>
+<path fill="#9b89fc" d="M215 70C197 5 306-5 322 55l-6-2C300 8 211 13 224 63Z"/>
+<rect x="202" y="55" width="30" height="43" rx="14" fill="#8b78ec"/><rect x="201" y="62" width="19" height="30" rx="9" fill="#c6beff"/>
+<path d="M255 71v6m47-6v6" stroke-width="6"/><path fill="none" d="M272 82q4 6 8 0 4 6 8 0"/>
+<path stroke="#ffb5b0" stroke-width="6" d="M245 86h8m51 0h7"/>
+<path fill="#fff" d="M229 143q-2-24 21-18t12 18"/>
+<path fill="url(#a)" d="M255 136h33l13-52q1-5 7-5h89q6 0 4 7l-14 57H255Z"/>
+<use href="#s" x="346" y="111" fill="#9281ef" stroke="none"/>
+<path fill="#ffcb82" d="M123 112h35l-3 31h-29Z"/><path fill="none" d="M158 117c18-4 16 19-1 16"/><path stroke="white" fill="none" d="M137 104q7-5 0-12t0-12"/>
+<path fill="#76c6ae" d="M440 116q-39-11-31-35 20 3 31 35-17-46 3-56 13 15 0 51 9-40 31-33 1 23-31 38Z"/>
+<path fill="#fff3de" d="M420 110h43l-5 33h-33Z"/>
+<path fill="#f4d5bf" d="M97 162v-12q0-7 8-7h405v19"/>
+</g></svg>
