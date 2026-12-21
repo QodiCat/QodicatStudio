@@ -18,8 +18,7 @@ async function record(key, value) {
     tx.onabort = () => reject(tx.error);
   });
 }
-let previewMode = false,
-  writeChain = Promise.resolve();
+let liveEditor, writeChain = Promise.resolve();
 const statuses = new Map(),
   timers = new Map(),
   permission = { mode: "readwrite" };
@@ -186,58 +185,34 @@ md.renderer.rules.image = (tokens, i) => {
     return alt;
   return '<img alt="' + alt + '" data-local="' + src.split("/").pop() + '">';
 };
-let objectUrls = [];
 function releaseImages() {
-  objectUrls.forEach((url) => URL.revokeObjectURL(url));
-  objectUrls = [];
+  liveEditor?.destroy();
+  liveEditor = null;
 }
-async function switchMarkdown(preview) {
-  previewMode = preview;
-  releaseImages();
-  const el = $("#preview"),
-    body = $(".writing textarea"),
-    x = current();
-  body.hidden = preview;
-  el.hidden = !preview;
-  $("#mdEdit").classList.toggle("on", !preview);
-  $("#mdView").classList.toggle("on", preview);
-  if (!preview) return;
-  el.innerHTML = md.render(x.body) || "<p>输入 Markdown 后在此查看效果</p>";
-  for (const img of el.querySelectorAll("[data-local]")) {
-    try {
-      const entry = await record(x.id);
-      const folder = await entry.folder.getDirectoryHandle("images");
-      const file = await (
-        await folder.getFileHandle(img.dataset.local)
-      ).getFile();
-      if (!img.isConnected || !previewMode) return;
-      const url = URL.createObjectURL(file);
-      objectUrls.push(url);
-      img.src = url;
-    } catch {
-      img.alt = "无法读取图片，请检查目录权限或文件是否存在";
-    }
+async function loadImages(el,x) {
+  for(const img of el.querySelectorAll("img[data-local]")){
+    try{
+      const entry=await record(x.id);
+      const folder=await entry.folder.getDirectoryHandle("images");
+      const file=await (await folder.getFileHandle(img.dataset.local)).getFile();
+      if(img.isConnected) img.src=URL.createObjectURL(file);
+    }catch{img.alt="无法读取图片，请检查目录权限或文件是否存在"}
   }
 }
 function markdownTools() {
   return `<div class="mdbar">
-  <button id="mdEdit" onclick="switchMarkdown(false)">编辑</button>
-  <button id="mdView" onclick="switchMarkdown(true)">预览</button>
-  <span></span>
   ${B("heading-2", "formatSelection('heading')", "二级标题")}
   ${B("bold", "formatSelection('bold')", "加粗")}
   ${B("list", "formatSelection('list')", "无序列表")}
   ${B("image-plus", "selectImage()", "插入图片")}
+  <span></span>
   ${B("folder-open", "chooseLocation()", "选择本地文件夹")}
   ${B("save", "saveDocument()", "保存 Markdown（Ctrl+S）")}
   <input id="mdImages" type="file" multiple accept="image/png,image/jpeg,image/gif,image/webp,image/avif" hidden>
   </div><small id="diskStatus">仅浏览器草稿 · 选择文件夹后保存为 Markdown</small>`;
 }
-function insertText(body, text, start, end) {
-  switchMarkdown(false);
-  body.focus();
-  body.setRangeText(text, start, end, "end");
-  body.dispatchEvent(new Event("input", { bubbles: true }));
+function insertText(body,text,start,end) {
+  liveEditor.insert(text,start,end);
 }
 function formatSelection(kind) {
   const body = $(".writing textarea"),
@@ -251,8 +226,7 @@ function formatSelection(kind) {
       ? "**"
       : (start && body.value[start - 1] !== "\n" ? "\n" : "") +
         (kind === "heading" ? "## " : "- ");
-  insertText(body, prefix + text + (kind === "bold" ? "**" : ""), start, end);
-  body.setSelectionRange(
+  liveEditor.insert(prefix + text + (kind === "bold" ? "**" : ""), start, end,
     start + prefix.length,
     start + prefix.length + text.length,
   );
@@ -316,7 +290,9 @@ function addImages(files) {
   });
 }
 function mountMarkdown(form, x) {
-  switchMarkdown(previewMode);
+  liveEditor = LiveMarkdown.create($("#preview"),form.elements.body,
+    (source,block)=>block?md.render(source):md.renderInline(source),
+    el=>loadImages(el,x),addImages);
   const status = $("#diskStatus");
   if (statuses.has(x.id)) status.textContent = statuses.get(x.id);
   else

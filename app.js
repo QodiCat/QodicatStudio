@@ -218,6 +218,12 @@ function go(p, t = 0) {
   tab = t;
   filter = query = active = "";
   cursor = today();
+  if(p===3 && t===0 && db.post.length){
+    const selected=db.post.find(p=>p.status!=="已发布")||db.post[0];
+    active=selected.id;
+    portfolio=selected.status==="已发布";
+    editorPanel="";
+  }
   render();
   window.scrollTo(0, 0);
 }
@@ -256,8 +262,7 @@ function render() {
     '<div class="flex"><b class="face">Q</b><span>Qodi<small>个人工作空间</small></span></div></footer>';
   $("header").innerHTML =
     "<h2>" +
-    names[page] +
-    (active ? " / 编辑器" : "") +
+    (active ? "内容工作台" : names[page]) +
     '</h2><div class="flex">' +
     btn(
       icon("search") + "<span>搜索工作空间</span><kbd>Ctrl K</kbd>",
@@ -328,7 +333,7 @@ function home() {
       .filter((x) => x.time.startsWith(selected))
       .sort((a, b) => a.time.localeCompare(b.time));
   main.innerHTML = `<section class="hero"><h1>${h < 6 ? "夜深了" : h < 12 ? "早上好" : h < 18 ? "下午好" : "晚上好"}，Qodi</h1><div class="flex">${icon("calendar-days")}${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日　星期${days[(d.getDay() + 6) % 7]}</div></section>
-<div class="metrics">${["推荐热点", "待处理选题", "待创作内容", "待发布内容"].map((s, i) => `<button style="--c:${["#fc835a", "#7764ed", "#398cf2", "#16b69a"][i]}" onclick="${i ? "go(" + (i + 1) + "," + (i === 3 ? 2 : 0) + ");filter=" + ["", "'待处理'", "'未完成'", "'待发布'"][i] + ";render()" : "document.querySelector('.feed').scrollIntoView()"}"><div class="flex"><b>${icon(["flame", "lightbulb", "pen-line", "send"][i])}</b>${s}</div><div class="row"><strong>${[list.length, db.topic.filter((x) => x.status === stages[0]).length, db.post.filter((x) => states.indexOf(x.status) < 4).length, pending().length][i]}</strong>${spark(i)}</div></button>`).join("")}</div>
+<div class="metrics">${["推荐热点", "待处理选题", "待创作内容", "待发布内容"].map((s, i) => `<button style="--c:${["#fc835a", "#7764ed", "#398cf2", "#16b69a"][i]}" onclick="${i ? "go(" + (i + 1) + "," + (i === 3 ? 2 : i === 2 ? 1 : 0) + ");filter=" + ["", "'待处理'", "'未完成'", "'待发布'"][i] + ";render()" : "document.querySelector('.feed').scrollIntoView()"}"><div class="flex"><b>${icon(["flame", "lightbulb", "pen-line", "send"][i])}</b>${s}</div><div class="row"><strong>${[list.length, db.topic.filter((x) => x.status === stages[0]).length, db.post.filter((x) => states.indexOf(x.status) < 4).length, pending().length][i]}</strong>${spark(i)}</div></button>`).join("")}</div>
 <div class="grid"><section class="feed"><div class="row"><h2>${icon("flame")}今日推荐${db.demo ? '<small style="margin:0;font-weight:400">含示例</small>' : ""}</h2>${list.length > 6 ? btn(expandedFeed ? "收起" : "查看全部" + icon("chevron-right"), "expandedFeed=!expandedFeed;render()", "muted") : ""}</div>${list.slice(0, expandedFeed ? list.length : 6).map(recommend).join("") || empty}</section>
 <section><div class="row"><h2>${icon("calendar-days")}发布计划</h2>${B("plus", "edit('plan','',{time:selected+'T18:00'})", "添加发布计划", "soft")}</div><div class="row month">${btn(selected.slice(0, 7).replace("-", "年") + "月", "go(4)")}<div>${B("chevron-left", "shiftDay(-7)", "上周")}${B("chevron-right", "shiftDay(7)", "下周")}</div></div><div class="strip">${[
     ...days,
@@ -1052,7 +1057,7 @@ function compose(k, id, mode) {
   });
 }
 function openPost(id, data = {}) {
-  previewMode = false;
+  editorPanel=data.mode!=null?"ai":"";
   close();
   page = 3;
   active = id || uid();
@@ -1070,17 +1075,64 @@ function openPost(id, data = {}) {
     save();
     startDocument(current());
   }
+  portfolio=current()?.status==="已发布";
   render();
 }
 const current = () => find("post", active);
+let railClosed=false, portfolio=false, editorPanel="";
+function toggleShelf(){
+  railClosed=!railClosed;
+  $(".studio").classList.toggle("closed",railClosed);
+}
+function switchShelf(published) {
+  portfolio=published;
+  drawShelf();
+  draw();
+}
+function drawShelf(){
+  const shelf=$("#shelf");
+  if(!shelf)return;
+  const done=db.post.filter(p=>p.status==="已发布").length;
+  const posts=db.post.filter(p=>(p.status==="已发布")===portfolio);
+  shelf.innerHTML=`<div class="shelf-tabs">
+    ${btn("草稿 "+(db.post.length-done),"switchShelf(false)",portfolio?"":"on")}
+    ${btn("作品集 "+done,"switchShelf(true)",portfolio?"on":"")}
+  </div><div class="row shelf-head"><small>${portfolio?"已发布":"未发布"}</small>${B("file-plus-2","openPost()","新建内容","soft")}</div>
+  <div class="shelf-list">${posts.map(p=>btn(icon("file-text")+"<span>"+esc(p.title||"未命名内容")+"</span>","openPost('"+p.id+"')",p.id===active?"on":"")).join("")||empty}</div>`;
+}
+function togglePanel(name){
+  editorPanel=editorPanel===name?"":name;
+  $(".editor").dataset.panel=editorPanel;
+  document.querySelectorAll("[data-tool]").forEach(el=>el.classList.toggle("on",el.dataset.tool===editorPanel));
+}
+async function titleIdeas(){
+  if(!db.endpoint)return settings();
+  const x=current();
+  toast("正在生成标题…");
+  try{
+    const result=await ai(["给出五个不同的标题，每行一个，不加编号和说明。",x.title,x.event,x.idea,x.body].join("\n"));
+    if(current()!==x)return;
+    const ideas=result.split("\n").map(t=>t.trim().replace(/^\d+[.、)]\s*/,"")).filter(Boolean).slice(0,5);
+    popup("选择标题",ideas.map(t=>'<button class="wide">'+esc(t)+'</button>').join("")||empty);
+    modal.querySelectorAll(".wide").forEach((el,i)=>el.onclick=()=>{
+      const title=$(".writing .title");
+      title.value=ideas[i];
+      title.dispatchEvent(new Event("input",{bubbles:true}));
+      closeDialog();
+    });
+  }catch(e){toast(e.message)}
+}
 function editor() {
   let x = current(),
     f = (n, l, t, d) => field(n, l, x[n] ?? d, t);
-  main.innerHTML = `<div class="row wrap"><div class="flex">${btn(icon("arrow-left") + "内容库", "go(3)")}<small>本地自动保存</small></div><div class="flex">${B("trash-2", "removeItem('post',active)", "删除")}${btn(icon("history") + "历史", "historyView()")}${btn("一稿多发", "multi()", "outline")}${btn("发布排期", "schedulePost()", "primary")}</div></div>
-<form class="editor"><section><h2>${icon("book-open")}创作素材</h2>${f("topic", "关联选题", options("topic"))}${f("event", "原始事件 / 输入素材", "area")}${f("links", "参考链接", "area")}<div id="urls">${links(x.links)}</div>${f("idea", "个人想法", "area")}<label>附件（单个 500 KB 内）<input type="file" id="file"></label>${(x.files || []).map((a, i) => '<a download="' + esc(a.name) + '" href="' + esc(a.data) + '">' + esc(a.name) + "</a>" + B("x", "current().files.splice(" + i + ",1);save();render()", "移除")).join("")}</section>
-<section class="writing"><div class="row">${f("type", "", types)}${f("status", "", states)}</div><input name="title" class="title" value="${esc(x.title)}" placeholder="输入标题">${markdownTools()}<textarea name="body" placeholder="支持 Markdown 语法，可粘贴或拖入图片…">${esc(x.body)}</textarea><div id="preview" hidden></div><div class="row"><small id="count">${x.body.length} 字</small>${btn(icon("copy") + "复制正文", "copyText(current().body)")}</div></section>
-<section><h2>${icon("sparkles")}AI Agent</h2>${["思路拓展与碰撞", "直接撰写正文", "直接评论"].map((s, i) => btn(icon(["lightbulb", "pen-line", "message-circle"][i]) + s, "current().mode='" + i + "';" + (i === 2 ? "current().type='评论';" : i === 1 && x.type === "评论" ? "current().type=types[0];" : "") + "save();render()", String(i) === (x.mode || "0") ? "wide on" : "wide")).join("")}${x.mode === "2" ? f("tone", "评论风格", ["专业补充型", "幽默调侃型", "独立观点型", "反向思考型", "提问互动型"]) : ""}${f("language", "语言", ["中文", "英文"], x.type === "英文推文" ? "英文" : "中文")}${f("length", "目标字数", "number", x.mode === "2" ? 80 : 500)}${f("style", "风格提示词与表达方式", "area")}${btn(icon("sparkles") + "生成 / 重新生成", "generate()", "primary wide")}${btn("润色选中片段", "generate(true)", "wide soft")}${btn("复制提示词", "copyText(promptText())", "wide")}${!db.endpoint ? btn("配置模型接口", "settings()", "wide") : ""}<div id="ideas">${(x.ideas || []).map((s, i) => '<label><input type="checkbox" value="' + i + '">' + esc(s) + "</label>").join("")}</div>${x.ideas?.length ? btn("按所选思路生成正文", "generate(false,true)", "wide primary") : ""}</section></form>`;
+  main.innerHTML = `<div class="row wrap studio-head"><div class="flex">${B("panel-left","toggleShelf()","展开或收起稿件列表")}${btn("内容库","go(3,1)")}<small>自动保存</small></div><div class="flex">${B("trash-2", "removeItem('post',active)", "删除")}${btn(icon("history") + "历史", "historyView()")}${btn("一稿多发", "multi()", "outline")}${btn("发布排期", "schedulePost()", "primary")}</div></div>
+<div class="studio ${railClosed?"closed":""}"><section id="shelf"></section>
+<form class="editor" data-panel="${editorPanel}"><section class="materials"><h2>${icon("book-open")}创作素材</h2>${f("topic", "关联选题", options("topic"))}${f("event", "原始事件 / 输入素材", "area")}${f("links", "参考链接", "area")}<div id="urls">${links(x.links)}</div>${f("idea", "个人想法", "area")}<label>附件（单个 500 KB 内）<input type="file" id="file"></label>${(x.files || []).map((a, i) => '<a download="' + esc(a.name) + '" href="' + esc(a.data) + '">' + esc(a.name) + "</a>" + B("x", "current().files.splice(" + i + ",1);save();render()", "移除")).join("")}</section>
+<section class="writing"><div class="row wrap"><div class="flex">${f("type", "", types)}${f("status", "", states)}</div><div class="flex"><button data-tool="materials" onclick="togglePanel(\'materials\')">${icon("paperclip")}素材</button><button data-tool="ai" onclick="togglePanel(\'ai\')">${icon("sparkles")}AI 助手</button></div></div><div class="row headline"><input name="title" class="title" value="${esc(x.title)}" placeholder="输入标题">${btn(icon("sparkles")+"生成标题候选","titleIdeas()","soft")}</div>${markdownTools()}<textarea hidden name="body" placeholder="支持 Markdown 语法，可粘贴或拖入图片…">${esc(x.body)}</textarea><div id="preview"></div><div class="row"><small id="count">${x.body.length} 字</small>${btn(icon("copy") + "复制正文", "copyText(current().body)")}</div></section>
+<section class="ai-panel"><h2>${icon("sparkles")}AI Agent</h2>${["思路拓展与碰撞", "直接撰写正文", "直接评论"].map((s, i) => btn(icon(["lightbulb", "pen-line", "message-circle"][i]) + s, "current().mode='" + i + "';" + (i === 2 ? "current().type='评论';" : i === 1 && x.type === "评论" ? "current().type=types[0];" : "") + "save();render()", String(i) === (x.mode || "0") ? "wide on" : "wide")).join("")}${x.mode === "2" ? f("tone", "评论风格", ["专业补充型", "幽默调侃型", "独立观点型", "反向思考型", "提问互动型"]) : ""}${f("language", "语言", ["中文", "英文"], x.type === "英文推文" ? "英文" : "中文")}${f("length", "目标字数", "number", x.mode === "2" ? 80 : 500)}${f("style", "风格提示词与表达方式", "area")}${btn(icon("sparkles") + "生成 / 重新生成", "generate()", "primary wide")}${btn("润色选中片段", "generate(true)", "wide soft")}${btn("复制提示词", "copyText(promptText())", "wide")}${!db.endpoint ? btn("配置模型接口", "settings()", "wide") : ""}<div id="ideas">${(x.ideas || []).map((s, i) => '<label><input type="checkbox" value="' + i + '">' + esc(s) + "</label>").join("")}</div>${x.ideas?.length ? btn("按所选思路生成正文", "generate(false,true)", "wide primary") : ""}</section></form></div>`;
   let form = $(".editor");
+  drawShelf();
+  if(editorPanel)form.querySelector("[data-tool="+editorPanel+"]").classList.add("on");
   mountMarkdown(form, x);
   form.querySelectorAll("button").forEach((b) => (b.type = "button"));
   form.onsubmit = (e) => e.preventDefault();
@@ -1089,6 +1141,8 @@ function editor() {
     if (!name) return;
     if (name === "body" || name === "title") snapshot(x);
     x[name] = value;
+    if(name==="title" && $("#shelf .shelf-list .on span"))$("#shelf .shelf-list .on span").textContent=value||"未命名内容";
+    if(name==="status"){portfolio=value==="已发布";drawShelf();draw()}
     if (name === "body" || name === "title") queueDocument(x);
     if (name === "links") $("#urls").innerHTML = links(value);
     if (name === "body") $("#count").textContent = value.length + " 字";
