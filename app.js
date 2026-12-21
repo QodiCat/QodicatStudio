@@ -23,13 +23,14 @@ const $ = (s) => document.querySelector(s),
   week = (s) => date(-((day(s).getDay() + 6) % 7), day(s)),
   days = "一二三四五六日",
   now = () => today() + "T" + new Date().toTimeString().slice(0, 5);
-const names = ["工作台", "信息源", "选题管理", "内容创作", "发布日历"],
+const names = ["工作台", "信息源", "选题管理", "内容创作", "发布日历", "优秀产品"],
   icons = [
     "layout-dashboard",
     "rss",
     "lightbulb",
     "square-pen",
     "calendar-days",
+    "boxes",
   ],
   types = [
     "短视频口播",
@@ -52,6 +53,7 @@ const names = ["工作台", "信息源", "选题管理", "内容创作", "发布
     post: "内容",
     plan: "发布计划",
     news: "热点",
+    product: "产品",
   },
   key = "qodi-studio-v1";
 function seed() {
@@ -159,6 +161,7 @@ let db = JSON.parse(localStorage.getItem(key) || "null") || seed(),
   selected = today(),
   active = "",
   timer;
+db.product ??= [];
 const find = (k, id) => db[k].find((x) => x.id === id),
   save = () => {
     try {
@@ -297,6 +300,7 @@ function quick() {
               post: "square-pen",
               plan: "calendar-plus",
               news: "flame",
+              product: "boxes",
             }[k],
           ) +
             "新建" +
@@ -505,8 +509,15 @@ function edit(k, id = "", data = {}) {
     p = f("platform", "平台（可自定义）", "@platforms", "", true),
     category = f("category", "分类 / 内容方向", "@categories", "AI");
   let body =
-    f("title", k === "account" ? "账号名称" : "名称", "", "", true) +
+    f("title", k === "account" ? "账号名称" : k === "product" ? "产品名称" : "名称", "", "", true) +
     {
+      product:
+        f("url", "产品链接（可选）", "url") +
+        f("category", "自定义分类", "@productCategories", page === 5 && filter !== "未分类" ? filter : "") +
+        dataList("productCategories", ["AI 工具","设计","效率","开发",...db.product.map(p=>p.category)]) +
+        f("intro", "一句话介绍") +
+        f("reason", "推荐理由 / 值得借鉴的设计", "area") +
+        f("note", "个人笔记", "area"),
       source:
         p +
         f("url", "渠道链接", "url", "", true) +
@@ -606,6 +617,15 @@ function edit(k, id = "", data = {}) {
     e.preventDefault();
     let v = Object.fromEntries(new FormData(form));
     if (!v.title.trim()) return toast("请填写名称");
+    if (k === "product") {
+      if (v.url && !/^https?:\/\//i.test(v.url)) return toast("请使用 HTTP 或 HTTPS 链接");
+      v.title = v.title.trim();
+      v.category = v.category.trim();
+      if (page === 5) {
+        if (filter) filter = categoryOf(v);
+        if (!matches(v, query)) query = "";
+      }
+    }
     if (k === "topic") {
       v.category = v.category.trim();
       if (page === 2 && filter) filter = categoryOf(v);
@@ -809,14 +829,14 @@ function sourceVisit(x) {
 }
 const categoryOf = x => x.category?.trim() || "未分类";
 function library() {
-  let k = ["", ["source", "account"][tab], "topic", "post"][page],
+  let k = ["", ["source", "account"][tab], "topic", "post", "plan", "product"][page],
     status =
       page === 3
           ? [...states, "未完成"]
           : [],
     items = db[k];
   const trackVisits = k === "source" || k === "account";
-  const categorized = trackVisits || k === "topic";
+  const categorized = trackVisits || k === "topic" || k === "product";
   const orderKey = k + "Order";
   const categories = categorized ? [...new Set(items.map(categoryOf))] : [];
   main.innerHTML =
@@ -825,12 +845,12 @@ function library() {
       ? tabs(["热点信息源", "对标账号"])
       : page === 2
         ? tabs(["列表", "看板"])
-        : "<h1>内容库</h1>") +
+        : k === "product" ? `<h2>产品收藏 <small>共 ${items.length} 款</small></h2>` : "<h1>内容库</h1>") +
     '<div class="flex">' +
     (k === "source"
       ? btn(icon("refresh-cw") + "采集", "syncFeeds(true)", "outline")
       : "") +
-    btn(icon("plus") + "新建" + labels[k], "edit('" + k + "')", "primary") +
+    btn(icon("plus") + (k === "product" ? "记录产品" : "新建" + labels[k]), "edit('" + k + "')", "primary") +
     '</div></div>' +
     (categorized
       ? `<div class="flex source-categories" role="group" aria-label="${labels[k]}分类"></div>`
@@ -908,7 +928,7 @@ function library() {
     const byTime = trackVisits && db[orderKey] !== "manual";
     if (byTime) a.sort((a,b) => (a.lastClicked || 0) - (b.lastClicked || 0));
     $("#results").innerHTML =
-      k === "topic" && tab
+      k === "product" ? productGrid(a) : k === "topic" && tab
         ? '<div class="board">' +
           (filter ? [filter] : categories)
             .map(
@@ -932,6 +952,31 @@ function library() {
   window.show = show;
   show();
 }
+function productGrid(products) {
+  if (!db.product.length) return `<section class="product-empty">
+    ${icon("boxes")}<h2>记录第一款优秀产品</h2>
+    <p>记下产品解决的问题、打动你的细节和自己的想法。</p>
+    ${btn(icon("plus")+"记录第一款产品","edit('product')","soft")}</section>`;
+  if (!products.length) return '<section class="empty">没有匹配的产品</section>';
+  return '<div class="product-grid">' + products.map(p=>{
+    const title = /^https?:\/\//i.test(p.url)
+      ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}${icon("external-link")}</a>`
+      : esc(p.title);
+    return `<section>
+      <div class="row"><span class="product-tag">${esc(categoryOf(p))}</span>${B("pencil","edit('product','"+p.id+"')","编辑产品")}</div>
+      <h2>${title}</h2>
+      ${p.intro ? "<p>"+esc(p.intro)+"</p>" : ""}
+      ${p.reason ? "<h3>推荐理由</h3><p>"+esc(p.reason)+"</p>" : ""}
+      ${p.note ? "<h3>个人笔记</h3><p>"+esc(p.note)+"</p>" : ""}
+      <div class="row"><small>${esc(p.created)} 记录</small>${btn(icon("lightbulb")+"转为选题","productTopic('"+p.id+"')","soft")}</div>
+    </section>`;
+  }).join("") + "</div>";
+}
+function productTopic(id) {
+  const p = find("product",id);
+  edit("topic","",{title:p.title,category:p.category,links:p.url,
+    event:[p.intro,p.reason].filter(Boolean).join("\n"),idea:p.note});
+}
 function matches(x, q) {
   return [
     x.title,
@@ -942,6 +987,8 @@ function matches(x, q) {
     x.body,
     x.idea,
     x.note,
+    x.intro,
+    x.reason,
     x.url,
     x.links,
   ]
@@ -1569,6 +1616,7 @@ function backup() {
 async function recover(el) {
   try {
     let v = JSON.parse(await el.files[0].text());
+    v.product ??= [];
     for (let k in labels)
       if (
         !Array.isArray(v[k]) ||

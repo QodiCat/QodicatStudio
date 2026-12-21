@@ -328,15 +328,36 @@ const { chromium } = require("playwright-core");
     await p.reload();
     assert.deepEqual(await run(() => db.account.map(x=>x.title)),["丙","乙","甲"]);
     assert.deepEqual(await run(() => db.source.map(x=>x.id)),expected);
+    await click("优秀产品");
+    await click("记录产品");
+    await p.fill("dialog [name=title]","产品示例");
+    await p.fill("dialog [name=url]","https://links.test/product");
+    await p.fill("dialog [name=category]","文档工具");
+    await p.fill("dialog [name=reason]","实时协作");
+    await p.fill("dialog [name=note]","快捷录入");
+    await click("保存");
+    await p.reload();
+    await click("优秀产品");
+    await p.locator(".source-categories button").last().click();
+    await p.fill(".tools input","实时协作");
+    assert.equal(await p.locator(".product-grid h2 a").getAttribute("href"),"https://links.test/product");
+    await click("转为选题");
+    assert.equal(await p.inputValue("dialog [name=idea]"),"快捷录入");
+    await click("保存");
+    assert.equal(await run(()=>db.topic[0].links),"https://links.test/product");
+    await p.locator('[title="编辑产品"]').click();
+    await p.fill("dialog [name=title]","改名后的产品");
+    await click("保存");
+    assert.equal(await p.textContent(".product-grid h2"),"改名后的产品");
     await p.setViewportSize({ width: 390, height: 850 });
     assert.deepEqual(
       await run(() =>
-        [0, 1, 2, 3, 4].map((i) => {
+        [0, 1, 2, 3, 4, 5].map((i) => {
           go(i);
           return document.body.scrollWidth;
         }),
       ),
-      Array(5).fill(390),
+      Array(6).fill(390),
     );
     assert.deepEqual(errors, []);
     console.log("PASS");

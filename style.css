@@ -520,6 +520,22 @@ em {
 .tabs button {
   padding: 9px 16px;
 }
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
+  gap: 16px;
+}
+.product-grid section { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.product-grid h2 { margin: 12px 0 6px; }
+.product-grid h2 a { padding: 0; justify-content: flex-start; }
+.product-grid h3 { font-size: 13px; margin: 10px 0 0; }
+.product-grid p { margin: 4px 0 12px; color: #62667b; white-space: pre-wrap; }
+.product-grid .row:last-child { margin-top: auto; border-top: 1px solid var(--line); padding-top: 14px; flex-wrap: wrap; }
+.product-tag { background: #f1eeff; color: var(--purple); padding: 4px 10px; border-radius: 14px; font-size: 12px; }
+.product-empty { text-align: center; padding: 64px 18px; }
+.product-empty > svg { width: 42px; height: 42px; color: var(--purple); margin-bottom: 14px; }
+.product-empty h2 { justify-content: center; }
+.product-empty button { margin: 22px auto 0; }
 .source-order {
   width: auto;
   margin-left: auto;
