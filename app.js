@@ -773,6 +773,12 @@ function enableSorting(items, visible, refresh) {
     };
   });
 }
+function updateVisitColors(timestamp = Date.now()) {
+  const cutoff = timestamp - 48 * 60 * 60 * 1000;
+  document.querySelectorAll(".source-visit time").forEach(time => {
+    time.classList.toggle("overdue", Date.parse(time.dateTime) < cutoff);
+  });
+}
 function sourceVisit(x) {
   const date = new Date(x.lastClicked);
   if (!x.lastClicked || !Number.isFinite(date.getTime()))
@@ -790,6 +796,7 @@ function library() {
           : [],
     items = db[k];
   const categorized = k === "source" || k === "account";
+  const orderKey = k + "Order";
   const categoryOf = x => x.category?.trim() || "未分类";
   main.innerHTML =
     '<div class="row wrap">' +
@@ -833,32 +840,30 @@ function library() {
       };
       bar.append(button);
     }
-    if (k === "source") {
-      const order = document.createElement("select");
-      order.className = "source-order";
-      order.setAttribute("aria-label", "信息源排序");
-      order.add(new Option("最久未点击优先", "time"));
-      order.add(new Option("手动排序", "manual"));
-      order.value = db.sourceOrder === "manual" ? "manual" : "time";
-      order.onchange = () => {
-        db.sourceOrder = order.value;
-        save();
-        show();
-      };
-      bar.append(order);
-      const results = $("#results");
-      function track(event) {
-        if (event.button !== 0 && event.button !== 1) return;
-        const anchor = event.target.closest("a.grow");
-        if (!anchor) return;
-        const source = find("source", anchor.closest(".item").dataset.id);
-        source.lastClicked = Date.now();
-        save();
-        // Keep the anchor attached until the browser opens its new tab.
-        setTimeout(() => { if (results.isConnected) show(); }, 0);
-      }
-      results.onclick = results.onauxclick = track;
+    const order = document.createElement("select");
+    order.className = "source-order";
+    order.setAttribute("aria-label", labels[k] + "排序");
+    order.add(new Option("最久未点击优先", "time"));
+    order.add(new Option("手动排序", "manual"));
+    order.value = db[orderKey] === "manual" ? "manual" : "time";
+    order.onchange = () => {
+      db[orderKey] = order.value;
+      save();
+      show();
+    };
+    bar.append(order);
+    const results = $("#results");
+    function track(event) {
+      if (event.button !== 0 && event.button !== 1) return;
+      const anchor = event.target.closest("a.grow");
+      if (!anchor) return;
+      const item = find(k, anchor.closest(".item").dataset.id);
+      item.lastClicked = Date.now();
+      save();
+      // Keep the anchor attached until the browser opens its new tab.
+      setTimeout(() => { if (results.isConnected) show(); }, 0);
     }
+    results.onclick = results.onauxclick = track;
   }
   if (status.length)
     $("[name=filter]").onchange = (e) => {
@@ -876,7 +881,7 @@ function library() {
             ? states.indexOf(x.status) < 4
             : filter === x.status)),
     );
-    const byTime = k === "source" && db.sourceOrder !== "manual";
+    const byTime = categorized && db[orderKey] !== "manual";
     if (byTime) a.sort((a,b) => (a.lastClicked || 0) - (b.lastClicked || 0));
     $("#results").innerHTML =
       k === "topic" && tab
@@ -896,6 +901,7 @@ function library() {
             empty) +
           "</section>";
     if (k === "topic") topicSelection();
+    if (categorized) updateVisitColors();
     if (categorized && !byTime) enableSorting(items, a, show);
     draw();
   }
@@ -925,7 +931,7 @@ function card(k, x, compact = false) {
   const start = external
     ? `<a class="grow" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" draggable="false">`
     : `<div class="grow" onclick="${action}">`;
-  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}${start}<h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></${external ? "a" : "div"}>${k === "source" ? sourceVisit(x) : link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
+  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}${start}<h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></${external ? "a" : "div"}>${k === "source" || k === "account" ? sourceVisit(x) : link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
 }
 function searchAll() {
   popup(
@@ -1468,6 +1474,7 @@ document.addEventListener("keydown", (e) => {
 });
 let last = now();
 setInterval(() => {
+  if (page === 1) updateVisitColors();
   let next = now();
   if (next === last) return;
   let a = due().filter((x) => x.time > last);

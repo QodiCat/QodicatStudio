@@ -532,6 +532,7 @@ em {
   text-align: right;
 }
 .source-visit time { display: block; font-variant-numeric: tabular-nums; }
+.source-visit time.overdue { color: #d12d40; font-weight: 600; }
 @media (max-width: 600px) {
   .source-visit { max-width: 76px; font-size: 11px; }
 }
