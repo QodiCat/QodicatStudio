@@ -505,6 +505,30 @@ em {
 .tools label {
   margin: 0;
 }
+.topic-selection {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  color: #62667b;
+  font-size: 13px;
+}
+.topic-selection label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+#results input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0 7px 0 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+  flex: none;
+}
+.topic-selection button { background: #fff0f2; }
+.topic-selection button:disabled { opacity: .5; cursor: default; }
+#results .compact > input[type="checkbox"] { float: left; margin-top: 4px; }
+#results .item:has(> input:checked) { background: #f6f4ff; }
 .board {
   grid-template-columns: repeat(5, minmax(172px, 1fr));
   overflow: auto;
@@ -579,6 +603,100 @@ a {
 }
 .editor input[type="file"] {
   font-size: 12px;
+}
+.writing [hidden] {
+  display: none;
+}
+.mdbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  background: #f7f8fc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.mdbar span {
+  flex: 1;
+}
+.mdbar button {
+  font-size: 13px;
+  padding: 6px;
+  min-height: 32px;
+}
+.mdbar svg {
+  width: 16px;
+  height: 16px;
+}
+#diskStatus {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  display: block;
+}
+.editor .writing textarea[name="body"],
+#preview {
+  height: 51vh;
+  min-height: 300px;
+  overflow: auto;
+  padding: 10px 5px;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+  font-size: 16px;
+}
+#preview p {
+  color: inherit;
+}
+#preview h1,
+#preview h2,
+#preview h3,
+#preview strong {
+  display: revert;
+  margin: 0.7em 0 0.4em;
+}
+#preview h2 {
+  font-size: 21px;
+}
+#preview h3 {
+  font-size: 18px;
+}
+#preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 10px auto;
+}
+#preview a {
+  display: inline;
+  padding: 0;
+  color: var(--purple);
+  text-decoration: underline;
+}
+#preview blockquote {
+  margin: 12px 0;
+  border-left: 3px solid var(--purple);
+  padding: 1px 14px;
+  background: #f8f7ff;
+}
+#preview code {
+  background: #f3f3fa;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+#preview pre {
+  background: #f3f3fa;
+  padding: 12px;
+  border-radius: 9px;
+  overflow: auto;
+}
+#preview table {
+  border-collapse: collapse;
+}
+#preview td,
+#preview th {
+  border: 1px solid #d9dbe4;
+  padding: 4px 10px;
 }
 dialog {
   width: min(485px, 94vw);

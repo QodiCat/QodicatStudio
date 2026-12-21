@@ -231,6 +231,7 @@ const pending = () => db.plan.filter((x) => x.status !== "已发布"),
       )
       .sort((a, b) => b.score - a.score);
 function render() {
+  releaseImages();
   $("aside").innerHTML =
     "<strong><b>" +
     icon("cat") +
@@ -624,9 +625,16 @@ function edit(k, id = "", data = {}) {
     toast("已保存");
   };
 }
+function deleteTopics(ids) {
+  db.topic = db.topic.filter((topic) => !ids.has(topic.id));
+  for (const post of db.post) {
+    if (ids.has(post.topic)) post.topic = "";
+  }
+}
 function removeItem(k, id) {
   if (!confirm("确定删除这条记录？")) return;
-  db[k] = db[k].filter((z) => z.id !== id);
+  if (k === "topic") deleteTopics(new Set([id]));
+  else db[k] = db[k].filter((z) => z.id !== id);
   if (k === "source")
     db.news.forEach((z) => {
       if (z.source === id) z.source = "";
@@ -646,6 +654,47 @@ function tabs(a) {
       .join("") +
     "</div>"
   );
+}
+function topicSelection() {
+  const results = $("#results");
+  const cards = [...results.querySelectorAll(".item")];
+  if (!cards.length) return;
+  const bar = document.createElement("div");
+  bar.className = "row topic-selection";
+  bar.innerHTML = `<div class="flex"><label><input type="checkbox">全选当前结果</label><span></span></div>
+    <button class="danger" disabled>${icon("trash-2")}批量删除</button>`;
+  results.prepend(bar);
+  const all = bar.querySelector("input");
+  const remove = bar.querySelector("button");
+  const boxes = cards.map((card) => {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "选择选题 " + card.querySelector("h3").textContent);
+    box.value = card.dataset.id;
+    box.onchange = update;
+    card.prepend(box);
+    return box;
+  });
+  function update() {
+    const count = boxes.filter((box) => box.checked).length;
+    all.checked = count === boxes.length;
+    all.indeterminate = count > 0 && !all.checked;
+    bar.querySelector("span").textContent = "已选 " + count + " / " + boxes.length;
+    remove.disabled = !count;
+  }
+  all.onchange = () => {
+    boxes.forEach((box) => (box.checked = all.checked));
+    update();
+  };
+  remove.onclick = () => {
+    const ids = new Set(boxes.filter((box) => box.checked).map((box) => box.value));
+    if (!ids.size || !confirm(`确定删除选中的 ${ids.size} 个选题？此操作无法撤销，已关联的稿件和发布计划会保留。`)) return;
+    deleteTopics(ids);
+    save();
+    render();
+    toast(`已删除 ${ids.size} 个选题`);
+  };
+  update();
 }
 function library() {
   let k = ["", ["source", "account"][tab], "topic", "post"][page],
@@ -710,6 +759,7 @@ function library() {
           (a.map((x) => card(k, x)).join("") ||
             empty) +
           "</section>";
+    if (k === "topic") topicSelection();
     draw();
   }
   window.show = show;
@@ -734,7 +784,7 @@ function matches(x, q) {
 }
 function card(k, x, compact = false) {
   let action = "edit('" + k + "','" + x.id + "')";
-  return `<div class="item ${compact ? "compact" : ""}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}<div class="grow" onclick="${action}"><h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></div>${link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : k === "source" ? B("plus", "addHot('" + x.id + "')", "添加热点", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
+  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}<div class="grow" onclick="${action}"><h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></div>${link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : k === "source" ? B("plus", "addHot('" + x.id + "')", "添加热点", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
 }
 function addHot(id) {
   let x = find("source", id);
@@ -864,6 +914,7 @@ function compose(k, id, mode) {
   });
 }
 function openPost(id, data = {}) {
+  previewMode = false;
   close();
   page = 3;
   active = id || uid();
@@ -879,6 +930,7 @@ function openPost(id, data = {}) {
     });
     if (data.topic) find("topic", data.topic).status = "创作中";
     save();
+    startDocument(current());
   }
   render();
 }
@@ -888,9 +940,10 @@ function editor() {
     f = (n, l, t, d) => field(n, l, x[n] ?? d, t);
   main.innerHTML = `<div class="row wrap"><div class="flex">${btn(icon("arrow-left") + "内容库", "go(3)")}<small>本地自动保存</small></div><div class="flex">${B("trash-2", "removeItem('post',active)", "删除")}${btn(icon("history") + "历史", "historyView()")}${btn("一稿多发", "multi()", "outline")}${btn("发布排期", "schedulePost()", "primary")}</div></div>
 <form class="editor"><section><h2>${icon("book-open")}创作素材</h2>${f("topic", "关联选题", options("topic"))}${f("event", "原始事件 / 输入素材", "area")}${f("links", "参考链接", "area")}<div id="urls">${links(x.links)}</div>${f("idea", "个人想法", "area")}<label>附件（单个 500 KB 内）<input type="file" id="file"></label>${(x.files || []).map((a, i) => '<a download="' + esc(a.name) + '" href="' + esc(a.data) + '">' + esc(a.name) + "</a>" + B("x", "current().files.splice(" + i + ",1);save();render()", "移除")).join("")}</section>
-<section><div class="row">${f("type", "", types)}${f("status", "", states)}</div><input name="title" class="title" value="${esc(x.title)}" placeholder="输入标题"><textarea name="body" placeholder="写下你的想法，或通过右侧 AI 开始创作…">${esc(x.body)}</textarea><div class="row"><small id="count">${x.body.length} 字</small>${btn(icon("copy") + "复制正文", "copyText(current().body)")}</div></section>
+<section class="writing"><div class="row">${f("type", "", types)}${f("status", "", states)}</div><input name="title" class="title" value="${esc(x.title)}" placeholder="输入标题">${markdownTools()}<textarea name="body" placeholder="支持 Markdown 语法，可粘贴或拖入图片…">${esc(x.body)}</textarea><div id="preview" hidden></div><div class="row"><small id="count">${x.body.length} 字</small>${btn(icon("copy") + "复制正文", "copyText(current().body)")}</div></section>
 <section><h2>${icon("sparkles")}AI Agent</h2>${["思路拓展与碰撞", "直接撰写正文", "直接评论"].map((s, i) => btn(icon(["lightbulb", "pen-line", "message-circle"][i]) + s, "current().mode='" + i + "';" + (i === 2 ? "current().type='评论';" : i === 1 && x.type === "评论" ? "current().type=types[0];" : "") + "save();render()", String(i) === (x.mode || "0") ? "wide on" : "wide")).join("")}${x.mode === "2" ? f("tone", "评论风格", ["专业补充型", "幽默调侃型", "独立观点型", "反向思考型", "提问互动型"]) : ""}${f("language", "语言", ["中文", "英文"], x.type === "英文推文" ? "英文" : "中文")}${f("length", "目标字数", "number", x.mode === "2" ? 80 : 500)}${f("style", "风格提示词与表达方式", "area")}${btn(icon("sparkles") + "生成 / 重新生成", "generate()", "primary wide")}${btn("润色选中片段", "generate(true)", "wide soft")}${btn("复制提示词", "copyText(promptText())", "wide")}${!db.endpoint ? btn("配置模型接口", "settings()", "wide") : ""}<div id="ideas">${(x.ideas || []).map((s, i) => '<label><input type="checkbox" value="' + i + '">' + esc(s) + "</label>").join("")}</div>${x.ideas?.length ? btn("按所选思路生成正文", "generate(false,true)", "wide primary") : ""}</section></form>`;
   let form = $(".editor");
+  mountMarkdown(form, x);
   form.querySelectorAll("button").forEach((b) => (b.type = "button"));
   form.onsubmit = (e) => e.preventDefault();
   form.oninput = (e) => {
@@ -898,6 +951,7 @@ function editor() {
     if (!name) return;
     if (name === "body" || name === "title") snapshot(x);
     x[name] = value;
+    if (name === "body" || name === "title") queueDocument(x);
     if (name === "links") $("#urls").innerHTML = links(value);
     if (name === "body") $("#count").textContent = value.length + " 字";
     save();
@@ -907,6 +961,7 @@ function editor() {
     if (t) {
       Object.assign(x, { event: t.event, idea: t.idea, links: t.links });
       if (x.title === "未命名内容") x.title = t.title;
+      queueDocument(x);
       t.status = "创作中";
       save();
       render();
@@ -964,6 +1019,7 @@ function restore(i) {
     { title, body } = x.history[i];
   snapshot(x, true);
   Object.assign(x, { title, body });
+  queueDocument(x);
   save();
   close();
   render();
@@ -1052,6 +1108,7 @@ async function generate(polish = false, fromIdeas = false) {
         ? body.slice(0, start) + result + body.slice(end)
         : result;
       x.status = "创作中";
+      queueDocument(x);
     }
     save();
     if (x === current()) render();
