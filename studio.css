@@ -54,3 +54,12 @@
 .headline{flex-wrap:wrap}
 .headline .title{font-size:20px}
 }
+.shelf-list summary{display:flex;align-items:center;gap:6px;cursor:pointer;padding:9px 4px;font-size:13px}
+.shelf-list summary small{margin:0 4px 0 auto}
+.shelf-list summary svg{color:var(--purple);width:16px}
+.shelf-list details[open] summary svg:first-child{transform:rotate(90deg)}
+.shelf-list details button{padding-left:28px}
+#shelfMenu{position:fixed;inset:auto;margin:0;padding:5px;width:182px;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px #29204424;color:inherit;background:white}
+#shelfMenu button{width:100%;justify-content:flex-start;padding:9px 12px;font-size:14px;gap:12px}
+#shelfMenu button.danger{border-top:1px solid var(--line);margin-top:4px;color:#c83442}
+#shelfMenu button.danger:hover{background:#fff1f1}

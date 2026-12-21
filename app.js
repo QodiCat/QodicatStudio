@@ -221,7 +221,7 @@ function go(p, t = 0) {
   if(p===3 && t===0 && db.post.length){
     const selected=db.post.find(p=>p.status!=="已发布")||db.post[0];
     active=selected.id;
-    portfolio=selected.status==="已发布";
+    portfolio=selected.status==="已发布" && inPortfolio(selected);
     editorPanel="";
   }
   render();
@@ -262,7 +262,7 @@ function render() {
     '<div class="flex"><b class="face">Q</b><span>Qodi<small>个人工作空间</small></span></div></footer>';
   $("header").innerHTML =
     "<h2>" +
-    (active ? "内容工作台" : names[page]) +
+    (active || (page===3 && !tab) ? "内容工作台" : names[page]) +
     '</h2><div class="flex">' +
     btn(
       icon("search") + "<span>搜索工作空间</span><kbd>Ctrl K</kbd>",
@@ -274,6 +274,11 @@ function render() {
     btn(icon("plus") + "新建" + icon("chevron-down"), "quick()", "primary") +
     "</div>";
   if (active) editor();
+  else if (page===3 && !tab) {
+    main.innerHTML = '<div class="studio"><section id="shelf"></section><section><h2>开始写作</h2>'+btn(icon("file-plus")+"新增文章","openPost()","primary wide")+'</section></div>';
+    railClosed=false;
+    drawShelf();
+  }
   else if (!page) home();
   else if (page === 4) calendar();
   else library();
@@ -637,7 +642,8 @@ function deleteTopics(ids) {
   }
 }
 function removeItem(k, id) {
-  if (!confirm("确定删除这条记录？")) return;
+  const post = k === "post" && find(k,id);
+  if (!confirm(post ? `确定从内容库删除《${post.title || "未命名内容"}》？本地 Markdown、图片和发布计划会保留。` : "确定删除这条记录？")) return;
   if (k === "topic") deleteTopics(new Set([id]));
   else db[k] = db[k].filter((z) => z.id !== id);
   if (k === "source")
@@ -646,7 +652,16 @@ function removeItem(k, id) {
     });
   save();
   close();
-  if (k === "post") active = "";
+  if (post) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+    if (active !== id) return refreshShelf();
+    const next=db.post.find(onShelf)||db.post[0];
+    if(next)return openPost(next.id);
+    active="";
+    tab=0;
+    portfolio=false;
+  }
   render();
 }
 function tabs(a) {
@@ -1075,7 +1090,8 @@ function openPost(id, data = {}) {
     save();
     startDocument(current());
   }
-  portfolio=current()?.status==="已发布";
+  portfolio=inPortfolio(current()) && (portfolio || current().status==="已发布");
+  closedFolders.delete(current().folder);
   render();
 }
 const current = () => find("post", active);
@@ -1089,16 +1105,144 @@ function switchShelf(published) {
   drawShelf();
   draw();
 }
+const closedFolders = new Set();
+const inPortfolio = p => p.inPortfolio ?? (p.status === "已发布");
+const onShelf = p => portfolio ? inPortfolio(p) : p.status !== "已发布" || !inPortfolio(p);
+function refreshShelf(){
+  drawShelf();
+  draw();
+}
 function drawShelf(){
   const shelf=$("#shelf");
   if(!shelf)return;
-  const done=db.post.filter(p=>p.status==="已发布").length;
-  const posts=db.post.filter(p=>(p.status==="已发布")===portfolio);
+  const folders=db.folders??=[];
+  const done=db.post.filter(inPortfolio).length;
+  const drafts=db.post.filter(p=>p.status!=="已发布" || !inPortfolio(p)).length;
+  const posts=db.post.filter(onShelf);
   shelf.innerHTML=`<div class="shelf-tabs">
-    ${btn("草稿 "+(db.post.length-done),"switchShelf(false)",portfolio?"":"on")}
+    ${btn("草稿 "+drafts,"switchShelf(false)",portfolio?"":"on")}
     ${btn("作品集 "+done,"switchShelf(true)",portfolio?"on":"")}
-  </div><div class="row shelf-head"><small>${portfolio?"已发布":"未发布"}</small>${B("file-plus-2","openPost()","新建内容","soft")}</div>
-  <div class="shelf-list">${posts.map(p=>btn(icon("file-text")+"<span>"+esc(p.title||"未命名内容")+"</span>","openPost('"+p.id+"')",p.id===active?"on":"")).join("")||empty}</div>`;
+  </div><div class="row shelf-head"><small>${portfolio?"收录文章":"我的文章"}</small><div class="flex">${B("folder-plus","folderDialog()","新建文件夹")}${B("file-plus-2","openPost()","新建内容","soft")}</div></div>
+  <div class="shelf-list"></div>`;
+  const list=shelf.querySelector(".shelf-list");
+  const addPost=(post,parent)=>{
+    const button=document.createElement("button");
+    button.className=post.id===active?"on":"";
+    button.dataset.post=post.id;
+    button.title=post.title||"未命名内容";
+    button.innerHTML=icon("file-text")+"<span>"+esc(button.title)+"</span>";
+    button.onclick=()=>openPost(post.id);
+    parent.append(button);
+  };
+  for(const folder of folders){
+    const group=document.createElement("details");
+    group.dataset.folder=folder.id;
+    group.open=!closedFolders.has(folder.id);
+    group.ontoggle=()=>{if(group.isConnected)closedFolders[group.open?"delete":"add"](folder.id)};
+    const children=posts.filter(p=>p.folder===folder.id);
+    group.innerHTML=`<summary>${icon("chevron-right")}${icon("folder")}<span>${esc(folder.name)}</span><small>${children.length}</small></summary>`;
+    for(const post of children)addPost(post,group);
+    list.append(group);
+  }
+  for(const post of posts)if(!folders.some(f=>f.id===post.folder))addPost(post,list);
+  if(!list.children.length)list.innerHTML=empty;
+  shelf.oncontextmenu=e=>{
+    e.preventDefault();
+    const post=find("post",e.target.closest("[data-post]")?.dataset.post);
+    const folder=folders.find(f=>f.id===e.target.closest("[data-folder]")?.dataset.folder);
+    showShelfMenu(e,post,folder);
+  };
+}
+function shelfDialog(title,fields,apply){
+  popup(title,'<form>'+fields+'<button type="submit" class="primary wide">保存</button></form>');
+  const form=$("dialog form");
+  const input=form.elements[0];
+  input.focus();
+  input.select?.();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const value=input.value.trim();
+    if(input.tagName==="INPUT"&&!value)return toast("名称不能为空");
+    if(apply(value)===false)return;
+    closeDialog();
+    save();
+    refreshShelf();
+  };
+}
+function folderDialog(folder,post){
+  const folders=db.folders??=[];
+  shelfDialog(folder?"重命名文件夹":"新建文件夹",field("folderName","文件夹名称",folder?.name,"text",true),name=>{
+    if(folders.some(f=>f!==folder&&f.name===name)){
+      toast("已存在同名文件夹");
+      return false;
+    }
+    if(folder)folder.name=name;
+    else{
+      const id=uid();
+      folders.push({id,name});
+      if(post)post.folder=id;
+    }
+  });
+}
+function moveToFolder(post){
+  if(!db.folders.length)return folderDialog(null,post);
+  const options=[["","不放入文件夹"],...db.folders.map(f=>[f.id,f.name])];
+  shelfDialog("移动到文件夹",field("folder","目标文件夹",post.folder,options),id=>{
+    post.folder=id;
+    closedFolders.delete(id);
+  });
+}
+function showShelfMenu(e,post,folder){
+  $("#shelfMenu")?.remove();
+  const menu=document.createElement("div");
+  menu.id="shelfMenu";
+  menu.popover="auto";
+  const add=(symbol,label,action,danger=false)=>{
+    const button=document.createElement("button");
+    button.innerHTML=icon(symbol)+label;
+    if(danger)button.className="danger";
+    button.onclick=()=>{menu.hidePopover();action()};
+    menu.append(button);
+  };
+  add("file-plus-2","新增文章",()=>{
+    openPost("",{folder:folder?.id||""});
+    $(".writing .title").select();
+  });
+  add("folder-plus","新建文件夹",()=>folderDialog());
+  if(post){
+    add("pencil","重命名文章",()=>{
+      shelfDialog("重命名文章",field("postTitle","文章标题",post.title,"text",true),title=>{
+        if(title===post.title)return;
+        snapshot(post,true);
+        post.title=title;
+        if(post===current())$(".writing .title").value=title;
+        queueDocument(post);
+      });
+    });
+    add("folder-input","移动到文件夹",()=>moveToFolder(post));
+    add(inPortfolio(post)?"bookmark-minus":"bookmark-plus",inPortfolio(post)?"从作品集移除":"添加到作品集",()=>{
+      post.inPortfolio=!inPortfolio(post);
+      save();
+      refreshShelf();
+      toast(post.inPortfolio?"已添加到作品集":"已从作品集移除");
+    });
+    add("trash-2","删除文章",()=>removeItem("post",post.id),true);
+  }else if(folder){
+    add("pencil","重命名文件夹",()=>folderDialog(folder));
+    add("trash-2","删除文件夹",()=>{
+      if(!confirm("删除文件夹「"+folder.name+"」？其中的文章会保留在列表中。"))return;
+      db.folders=db.folders.filter(f=>f!==folder);
+      for(const p of db.post)if(p.folder===folder.id)delete p.folder;
+      save();
+      refreshShelf();
+    },true);
+  }
+  document.body.append(menu);
+  draw();
+  menu.showPopover();
+  menu.style.left=Math.max(6,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+"px";
+  menu.style.top=Math.max(6,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+"px";
+  menu.ontoggle=event=>{if(event.newState==="closed")menu.remove()};
 }
 function togglePanel(name){
   editorPanel=editorPanel===name?"":name;
@@ -1142,7 +1286,7 @@ function editor() {
     if (name === "body" || name === "title") snapshot(x);
     x[name] = value;
     if(name==="title" && $("#shelf .shelf-list .on span"))$("#shelf .shelf-list .on span").textContent=value||"未命名内容";
-    if(name==="status"){portfolio=value==="已发布";drawShelf();draw()}
+    if(name==="status"){portfolio=value==="已发布"&&inPortfolio(x);refreshShelf()}
     if (name === "body" || name === "title") queueDocument(x);
     if (name === "links") $("#urls").innerHTML = links(value);
     if (name === "body") $("#count").textContent = value.length + " 字";
@@ -1445,7 +1589,10 @@ async function recover(el) {
         if (!/^data:application\/octet-stream;base64,/.test(a.data))
           throw Error();
     }
+    const folders=v.folders??[];
+    if(!Array.isArray(folders)||folders.some(f=>!/^[-a-f0-9]{36}$/.test(f.id)||typeof f.name!=="string"))throw Error();
     if (confirm("使用备份覆盖当前数据？模型配置保留本机设置。")) {
+      db.folders=folders;
       for (let k in labels) db[k] = v[k];
       db.demo = v.demo;
       save();
