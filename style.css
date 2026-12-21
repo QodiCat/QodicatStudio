@@ -329,6 +329,21 @@ section h2 svg {
   padding: 17px 0;
   gap: 13px;
 }
+.item .sort-grip {
+  padding: 8px 1px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  color: #a2a7bb;
+}
+.item.sorting {
+  position: relative;
+  z-index: 1;
+  background: #f6f4ff;
+  border-radius: 10px;
+  box-shadow: 0 5px 16px #392c741a;
+}
+.sorting .sort-grip { cursor: grabbing; color: var(--purple); }
 .item + .item {
   border-top: 1px solid var(--line);
 }
@@ -343,6 +358,12 @@ section h2 svg {
   flex: 1;
   min-width: 0;
   cursor: pointer;
+}
+.item a.grow {
+  display: block;
+  padding: 0;
+  background: transparent;
+  color: inherit;
 }
 .grow:hover h3 {
   color: var(--purple);
@@ -498,6 +519,43 @@ em {
 }
 .tabs button {
   padding: 9px 16px;
+}
+.source-order {
+  width: auto;
+  margin-left: auto;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.source-visit {
+  color: #787f94;
+  font-size: 12px;
+  text-align: right;
+}
+.source-visit time { display: block; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .source-visit { max-width: 76px; font-size: 11px; }
+}
+.source-categories {
+  margin: 10px 0 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.source-categories button {
+  padding: 6px 15px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: white;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.source-categories button:hover {
+  color: var(--purple);
+  border-color: #c8beff;
+}
+.source-categories button[aria-pressed="true"] {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: white;
 }
 .tools input {
   max-width: 300px;

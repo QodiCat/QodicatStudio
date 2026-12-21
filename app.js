@@ -696,6 +696,90 @@ function topicSelection() {
   };
   update();
 }
+function enableSorting(items, visible, refresh) {
+  const rows = Array.from(document.querySelectorAll("#results .item"));
+  if (rows.length < 2) return;
+  // Keep filtered-out records in their original slots.
+  const shown = new Set(visible);
+  function reorder(from, to) {
+    if (from === to || to < 0 || to >= rows.length) return;
+    const sorted = visible.slice();
+    sorted.splice(to, 0, sorted.splice(from, 1)[0]);
+    let next = 0;
+    items.forEach((item, index) => {
+      if (shown.has(item)) items[index] = sorted[next++];
+    });
+    save();
+    refresh();
+    document.querySelectorAll("#results .sort-grip")[to]?.focus({preventScroll:true});
+  }
+  rows.forEach((row, from) => {
+    row.draggable = false;
+    row.removeAttribute("ondragstart");
+    const grip = document.createElement("button");
+    grip.className = "sort-grip";
+    grip.title = "拖动排序，也可使用上下方向键";
+    grip.setAttribute("aria-label", "调整顺序 " + visible[from].title);
+    grip.innerHTML = icon("grip-vertical");
+    row.prepend(grip);
+    grip.onkeydown = (e) => {
+      if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      reorder(from, from + (e.key === "ArrowUp" ? -1 : 1));
+    };
+    grip.onpointerdown = (e) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      grip.setPointerCapture(e.pointerId);
+      const boxes = rows.map(el => el.getBoundingClientRect());
+      const start = boxes[from];
+      const scroll = window.scrollY;
+      let y = e.clientY, to = from, frame;
+      row.classList.add("sorting");
+      function update() {
+        const offset = y - e.clientY + window.scrollY - scroll;
+        const center = start.top + start.height / 2 + offset;
+        to = from;
+        while (to < rows.length - 1 && center >= boxes[to+1].top) to++;
+        while (to > 0 && center < boxes[to-1].bottom) to--;
+        rows.forEach((el, i) => {
+          const dy = i === from ? offset :
+            i > from && i <= to ? -start.height :
+            i < from && i >= to ? start.height : 0;
+          el.style.transform = dy ? "translateY(" + dy + "px)" : "";
+        });
+      }
+      function autoScroll() {
+        if (!grip.isConnected) return;
+        const edge = $("header").getBoundingClientRect().bottom + 35;
+        if (y < edge || y > innerHeight - 50) {
+          window.scrollBy(0, y < edge ? -10 : 10);
+          update();
+        }
+        frame = requestAnimationFrame(autoScroll);
+      }
+      grip.onpointermove = event => {
+        y = event.clientY;
+        update();
+        if (!frame) frame = requestAnimationFrame(autoScroll);
+      };
+      function finish(event) {
+        cancelAnimationFrame(frame);
+        grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
+        rows.forEach(el => el.style.transform = "");
+        row.classList.remove("sorting");
+        if (event.type === "pointerup") reorder(from, to);
+      }
+      grip.onpointerup = grip.onlostpointercapture = finish;
+    };
+  });
+}
+function sourceVisit(x) {
+  const date = new Date(x.lastClicked);
+  if (!x.lastClicked || !Number.isFinite(date.getTime()))
+    return '<span class="source-visit">从未点击</span>';
+  const text = date.toLocaleString("sv-SE").slice(0,16);
+  return `<span class="source-visit">上次点击<time datetime="${date.toISOString()}" title="${date.toLocaleString("zh-CN")}">${text}</time></span>`;
+}
 function library() {
   let k = ["", ["source", "account"][tab], "topic", "post"][page],
     status =
@@ -703,10 +787,10 @@ function library() {
         ? stages
         : page === 3
           ? [...states, "未完成"]
-          : tab === 0
-            ? ["启用", "停用"]
-            : [],
+          : [],
     items = db[k];
+  const categorized = k === "source" || k === "account";
+  const categoryOf = x => x.category?.trim() || "未分类";
   main.innerHTML =
     '<div class="row wrap">' +
     (page === 1
@@ -719,22 +803,72 @@ function library() {
       ? btn(icon("refresh-cw") + "采集", "syncFeeds(true)", "outline")
       : "") +
     btn(icon("plus") + "新建" + labels[k], "edit('" + k + "')", "primary") +
-    '</div></div><div class="flex tools"><input placeholder="搜索' +
-    labels[k] +
-    '" value="' +
-    esc(query) +
-    '" oninput="query=this.value;show()">' +
-    (status.length
-      ? field("filter", "", filter, [["", "全部状态"], ...status])
-      : "") +
-    '</div><div id="results"></div>';
+    '</div></div>' +
+    (categorized
+      ? `<div class="flex source-categories" role="group" aria-label="${labels[k]}分类"></div>`
+      : '<div class="flex tools"><input placeholder="搜索' +
+        labels[k] +
+        '" value="' +
+        esc(query) +
+        '" oninput="query=this.value;show()">' +
+        (status.length
+          ? field("filter", "", filter, [["", "全部状态"], ...status])
+          : "") +
+        '</div>') +
+    '<div id="results"></div>';
+  if (categorized) {
+    const categories = ["", ...new Set(items.map(categoryOf))];
+    if (!categories.includes(filter)) filter = "";
+    const bar = $(".source-categories");
+    for (const category of categories) {
+      const button = document.createElement("button");
+      button.textContent = category || "全部";
+      button.setAttribute("aria-pressed", String(category === filter));
+      button.onclick = () => {
+        if (category === filter) return;
+        bar.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        filter = category;
+        show();
+      };
+      bar.append(button);
+    }
+    if (k === "source") {
+      const order = document.createElement("select");
+      order.className = "source-order";
+      order.setAttribute("aria-label", "信息源排序");
+      order.add(new Option("最久未点击优先", "time"));
+      order.add(new Option("手动排序", "manual"));
+      order.value = db.sourceOrder === "manual" ? "manual" : "time";
+      order.onchange = () => {
+        db.sourceOrder = order.value;
+        save();
+        show();
+      };
+      bar.append(order);
+      const results = $("#results");
+      function track(event) {
+        if (event.button !== 0 && event.button !== 1) return;
+        const anchor = event.target.closest("a.grow");
+        if (!anchor) return;
+        const source = find("source", anchor.closest(".item").dataset.id);
+        source.lastClicked = Date.now();
+        save();
+        // Keep the anchor attached until the browser opens its new tab.
+        setTimeout(() => { if (results.isConnected) show(); }, 0);
+      }
+      results.onclick = results.onauxclick = track;
+    }
+  }
   if (status.length)
     $("[name=filter]").onchange = (e) => {
       filter = e.target.value;
       show();
     };
   function show() {
-    let a = items.filter(
+    const a = categorized
+      ? items.filter(x => !filter || categoryOf(x) === filter)
+      : items.filter(
       (x) =>
         matches(x, query) &&
         (!filter ||
@@ -742,6 +876,8 @@ function library() {
             ? states.indexOf(x.status) < 4
             : filter === x.status)),
     );
+    const byTime = k === "source" && db.sourceOrder !== "manual";
+    if (byTime) a.sort((a,b) => (a.lastClicked || 0) - (b.lastClicked || 0));
     $("#results").innerHTML =
       k === "topic" && tab
         ? '<div class="board">' +
@@ -760,6 +896,7 @@ function library() {
             empty) +
           "</section>";
     if (k === "topic") topicSelection();
+    if (categorized && !byTime) enableSorting(items, a, show);
     draw();
   }
   window.show = show;
@@ -784,16 +921,11 @@ function matches(x, q) {
 }
 function card(k, x, compact = false) {
   let action = "edit('" + k + "','" + x.id + "')";
-  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}<div class="grow" onclick="${action}"><h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></div>${link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : k === "source" ? B("plus", "addHot('" + x.id + "')", "添加热点", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
-}
-function addHot(id) {
-  let x = find("source", id);
-  edit("news", "", {
-    source: id,
-    platform: x.platform,
-    category: x.category,
-    url: x.url,
-  });
+  const external = (k === "source" || k === "account") && /^https?:\/\//i.test(x.url);
+  const start = external
+    ? `<a class="grow" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" draggable="false">`
+    : `<div class="grow" onclick="${action}">`;
+  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}${start}<h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></${external ? "a" : "div"}>${k === "source" ? sourceVisit(x) : link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
 }
 function searchAll() {
   popup(
