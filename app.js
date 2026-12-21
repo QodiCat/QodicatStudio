@@ -42,7 +42,7 @@ const names = ["工作台", "信息源", "选题管理", "内容创作", "发布
     "图文笔记",
     "评论",
   ],
-  stages = ["待处理", "已选用", "创作中", "已完成", "已放弃"],
+  legacyTopicStates = ["待处理", "已选用", "创作中", "已完成", "已放弃"],
   states = ["草稿", "创作中", "待拍摄", "待剪辑", "待发布", "已发布"],
   platforms = ["X", "Reddit", "抖音", "小红书", "快手", "B站"],
   labels = {
@@ -124,7 +124,6 @@ function seed() {
       links: url,
       category,
       priority: i < 2 ? "高" : "中",
-      status: "待处理",
     });
   });
   [
@@ -338,7 +337,7 @@ function home() {
       .filter((x) => x.time.startsWith(selected))
       .sort((a, b) => a.time.localeCompare(b.time));
   main.innerHTML = `<section class="hero"><h1>${h < 6 ? "夜深了" : h < 12 ? "早上好" : h < 18 ? "下午好" : "晚上好"}，Qodi</h1><div class="flex">${icon("calendar-days")}${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日　星期${days[(d.getDay() + 6) % 7]}</div></section>
-<div class="metrics">${["推荐热点", "待处理选题", "待创作内容", "待发布内容"].map((s, i) => `<button style="--c:${["#fc835a", "#7764ed", "#398cf2", "#16b69a"][i]}" onclick="${i ? "go(" + (i + 1) + "," + (i === 3 ? 2 : i === 2 ? 1 : 0) + ");filter=" + ["", "'待处理'", "'未完成'", "'待发布'"][i] + ";render()" : "document.querySelector('.feed').scrollIntoView()"}"><div class="flex"><b>${icon(["flame", "lightbulb", "pen-line", "send"][i])}</b>${s}</div><div class="row"><strong>${[list.length, db.topic.filter((x) => x.status === stages[0]).length, db.post.filter((x) => states.indexOf(x.status) < 4).length, pending().length][i]}</strong>${spark(i)}</div></button>`).join("")}</div>
+<div class="metrics">${["推荐热点", "选题总数", "待创作内容", "待发布内容"].map((s, i) => `<button style="--c:${["#fc835a", "#7764ed", "#398cf2", "#16b69a"][i]}" onclick="${i ? "go(" + (i + 1) + "," + (i === 3 ? 2 : i === 2 ? 1 : 0) + ");filter=" + ["", "''", "'未完成'", "'待发布'"][i] + ";render()" : "document.querySelector('.feed').scrollIntoView()"}"><div class="flex"><b>${icon(["flame", "lightbulb", "pen-line", "send"][i])}</b>${s}</div><div class="row"><strong>${[list.length, db.topic.length, db.post.filter((x) => states.indexOf(x.status) < 4).length, pending().length][i]}</strong>${spark(i)}</div></button>`).join("")}</div>
 <div class="grid"><section class="feed"><div class="row"><h2>${icon("flame")}今日推荐${db.demo ? '<small style="margin:0;font-weight:400">含示例</small>' : ""}</h2>${list.length > 6 ? btn(expandedFeed ? "收起" : "查看全部" + icon("chevron-right"), "expandedFeed=!expandedFeed;render()", "muted") : ""}</div>${list.slice(0, expandedFeed ? list.length : 6).map(recommend).join("") || empty}</section>
 <section><div class="row"><h2>${icon("calendar-days")}发布计划</h2>${B("plus", "edit('plan','',{time:selected+'T18:00'})", "添加发布计划", "soft")}</div><div class="row month">${btn(selected.slice(0, 7).replace("-", "年") + "月", "go(4)")}<div>${B("chevron-left", "shiftDay(-7)", "上周")}${B("chevron-right", "shiftDay(7)", "下周")}</div></div><div class="strip">${[
     ...days,
@@ -412,7 +411,6 @@ function collect(id) {
       event: x.event,
       links: x.url,
       category: x.category,
-      status: stages[0],
       priority: "中",
     });
     save();
@@ -525,11 +523,10 @@ function edit(k, id = "", data = {}) {
         f("event", "原始事件", "area") +
         f("links", "来源链接（每行一个）", "area") +
         links(x.links) +
-        category +
         f("idea", "个人思考", "area") +
         f("priority", "优先级", ["高", "中", "低"], "中") +
         f("time", "计划创作日期", "date") +
-        f("status", "选题状态", stages) +
+        f("category", "自定义分类", "@categories", page === 2 && filter !== "未分类" ? filter : "") +
         db.post
           .filter((z) => id && z.topic === id)
           .map((z) => btn(esc(z.title), "openPost('" + z.id + "')", "wide"))
@@ -609,6 +606,10 @@ function edit(k, id = "", data = {}) {
     e.preventDefault();
     let v = Object.fromEntries(new FormData(form));
     if (!v.title.trim()) return toast("请填写名称");
+    if (k === "topic") {
+      v.category = v.category.trim();
+      if (page === 2 && filter) filter = categoryOf(v);
+    }
     if (k === "news") v.score = Math.max(0, Math.min(100, +v.score));
     if (!id) {
       x = { id: uid(), created: today() };
@@ -806,18 +807,18 @@ function sourceVisit(x) {
   const text = date.toLocaleString("sv-SE").slice(0,16);
   return `<span class="source-visit">上次点击<time datetime="${date.toISOString()}" title="${date.toLocaleString("zh-CN")}">${text}</time></span>`;
 }
+const categoryOf = x => x.category?.trim() || "未分类";
 function library() {
   let k = ["", ["source", "account"][tab], "topic", "post"][page],
     status =
-      page === 2
-        ? stages
-        : page === 3
+      page === 3
           ? [...states, "未完成"]
           : [],
     items = db[k];
-  const categorized = k === "source" || k === "account";
+  const trackVisits = k === "source" || k === "account";
+  const categorized = trackVisits || k === "topic";
   const orderKey = k + "Order";
-  const categoryOf = x => x.category?.trim() || "未分类";
+  const categories = categorized ? [...new Set(items.map(categoryOf))] : [];
   main.innerHTML =
     '<div class="row wrap">' +
     (page === 1
@@ -833,7 +834,8 @@ function library() {
     '</div></div>' +
     (categorized
       ? `<div class="flex source-categories" role="group" aria-label="${labels[k]}分类"></div>`
-      : '<div class="flex tools"><input placeholder="搜索' +
+      : "") +
+    (trackVisits ? "" : '<div class="flex tools"><input placeholder="搜索' +
         labels[k] +
         '" value="' +
         esc(query) +
@@ -844,12 +846,11 @@ function library() {
         '</div>') +
     '<div id="results"></div>';
   if (categorized) {
-    const categories = ["", ...new Set(items.map(categoryOf))];
     if (!categories.includes(filter)) filter = "";
     const bar = $(".source-categories");
-    for (const category of categories) {
+    for (const category of ["", ...categories]) {
       const button = document.createElement("button");
-      button.textContent = category || "全部";
+      button.textContent = category === "全部" ? "分类：全部" : category || "全部";
       button.setAttribute("aria-pressed", String(category === filter));
       button.onclick = () => {
         if (category === filter) return;
@@ -860,6 +861,9 @@ function library() {
       };
       bar.append(button);
     }
+  }
+  if (trackVisits) {
+    const bar = $(".source-categories");
     const order = document.createElement("select");
     order.className = "source-order";
     order.setAttribute("aria-label", labels[k] + "排序");
@@ -892,7 +896,7 @@ function library() {
     };
   function show() {
     const a = categorized
-      ? items.filter(x => !filter || categoryOf(x) === filter)
+      ? items.filter(x => (!filter || categoryOf(x) === filter) && (!query || matches(x,query)))
       : items.filter(
       (x) =>
         matches(x, query) &&
@@ -901,16 +905,16 @@ function library() {
             ? states.indexOf(x.status) < 4
             : filter === x.status)),
     );
-    const byTime = categorized && db[orderKey] !== "manual";
+    const byTime = trackVisits && db[orderKey] !== "manual";
     if (byTime) a.sort((a,b) => (a.lastClicked || 0) - (b.lastClicked || 0));
     $("#results").innerHTML =
       k === "topic" && tab
         ? '<div class="board">' +
-          stages
+          (filter ? [filter] : categories)
             .map(
               (s) =>
-                `<div ondragover="event.preventDefault()" ondrop="move(event,'status','${s}')"><h3>${s} · ${a.filter((x) => x.status === s).length}</h3>${a
-                  .filter((x) => x.status === s)
+                `<div data-category="${esc(s)}" ondragover="event.preventDefault()" ondrop="move(event,'category',this.dataset.category)"><h3>${esc(s)} · ${a.filter((x) => categoryOf(x) === s).length}</h3>${a
+                  .filter((x) => categoryOf(x) === s)
                   .map((x) => card(k, x, true))
                   .join("")}</div>`,
             )
@@ -921,8 +925,8 @@ function library() {
             empty) +
           "</section>";
     if (k === "topic") topicSelection();
-    if (categorized) updateVisitColors();
-    if (categorized && !byTime) enableSorting(items, a, show);
+    if (trackVisits) updateVisitColors();
+    if (trackVisits && !byTime) enableSorting(items, a, show);
     draw();
   }
   window.show = show;
@@ -951,7 +955,7 @@ function card(k, x, compact = false) {
   const start = external
     ? `<a class="grow" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" draggable="false">`
     : `<div class="grow" onclick="${action}">`;
-  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}${start}<h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), x.status].filter(Boolean).join(" · "))}</small></${external ? "a" : "div"}>${k === "source" || k === "account" ? sourceVisit(x) : link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
+  return `<div class="item ${compact ? "compact" : ""}" data-id="${esc(x.id)}" draggable="true" ondragstart="drag(event,'${k}','${x.id}')">${x.platform ? badge(x.platform) : ""}${start}<h3>${esc(x.title)}</h3><small>${esc([x.platform, x.category, x.type, x.priority && x.priority + "优先级", x.time?.replace("T", " "), k === "topic" ? "" : x.status].filter(Boolean).join(" · "))}</small></${external ? "a" : "div"}>${k === "source" || k === "account" ? sourceVisit(x) : link(x.url)}${k === "topic" ? B("pen-line", "compose('topic','" + x.id + "',1)", "开始创作", "soft") : ""}${B("pencil", action, "编辑")}</div>`;
 }
 function searchAll() {
   popup(
@@ -992,9 +996,10 @@ function move(e, key, val) {
   e.preventDefault();
   let [k, id] = e.dataTransfer.getData("text/plain").split(":");
   if (!["topic", "plan"].includes(k)) return;
+  if (key === "category" && k !== "topic") return;
   let x = find(k, id);
   if (!x) return;
-  x[key] = val + (k === "plan" ? x.time.slice(10) : "");
+  x[key] = key === "category" && val === "未分类" ? "" : val + (k === "plan" ? x.time.slice(10) : "");
   save();
   render();
 }
@@ -1007,7 +1012,7 @@ function calendar() {
       ...db.plan.map((x) => ({ ...x, k: "plan" })),
     ].sort((a, b) => a.time.localeCompare(b.time));
   function event(x) {
-    return `<button class="event ${x.k}" draggable="true" ondragstart="drag(event,'${x.k}','${x.id}')" onclick="edit('${x.k}','${x.id}')">${x.time.slice(11)} ${esc(x.platform || "创作")} · ${esc(x.title)} · ${x.status}</button>`;
+    return `<button class="event ${x.k}" draggable="true" ondragstart="drag(event,'${x.k}','${x.id}')" onclick="edit('${x.k}','${x.id}')">${x.time.slice(11)} ${esc(x.platform || "创作")} · ${esc(x.title)} · ${esc(x.k === "topic" ? categoryOf(x) : x.status)}</button>`;
   }
   main.innerHTML =
     '<div class="row wrap">' +
@@ -1086,7 +1091,6 @@ function openPost(id, data = {}) {
       body: "",
       ...data,
     });
-    if (data.topic) find("topic", data.topic).status = "创作中";
     save();
     startDocument(current());
   }
@@ -1298,7 +1302,6 @@ function editor() {
       Object.assign(x, { event: t.event, idea: t.idea, links: t.links });
       if (x.title === "未命名内容") x.title = t.title;
       queueDocument(x);
-      t.status = "创作中";
       save();
       render();
     }
@@ -1574,7 +1577,7 @@ async function recover(el) {
             !/^[-a-f0-9]{36}$/.test(x.id) ||
             typeof x.title !== "string" ||
             (x.status &&
-              !["启用", "停用", "待创作", ...states, ...stages].includes(
+              !["启用", "停用", "待创作", ...states, ...legacyTopicStates].includes(
                 x.status,
               )) ||
             (x.time && !/^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$/.test(x.time)) ||
