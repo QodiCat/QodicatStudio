@@ -815,17 +815,26 @@ function enableSorting(items, visible, refresh) {
   });
 }
 function updateVisitColors(timestamp = Date.now()) {
-  const cutoff = timestamp - 48 * 60 * 60 * 1000;
+  const cutoff = timestamp - 24 * 60 * 60 * 1000;
+  const localDay = new Date(timestamp).toDateString();
   document.querySelectorAll(".source-visit time").forEach(time => {
-    time.classList.toggle("overdue", Date.parse(time.dateTime) < cutoff);
+    const visited = new Date(time.dateTime);
+    const read = visited.toDateString() === localDay;
+    const label = time.previousElementSibling;
+    label.classList.toggle("read-today", read);
+    label.textContent = read ? "今日已读" : "上次点击";
+    time.classList.toggle("overdue", visited.getTime() < cutoff);
   });
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && page === 1) updateVisitColors();
+});
 function sourceVisit(x) {
   const date = new Date(x.lastClicked);
   if (!x.lastClicked || !Number.isFinite(date.getTime()))
     return '<span class="source-visit">从未点击</span>';
   const text = date.toLocaleString("sv-SE").slice(0,16);
-  return `<span class="source-visit">上次点击<time datetime="${date.toISOString()}" title="${date.toLocaleString("zh-CN")}">${text}</time></span>`;
+  return `<span class="source-visit"><span>上次点击</span><time datetime="${date.toISOString()}" title="${date.toLocaleString("zh-CN")}">${text}</time></span>`;
 }
 const categoryOf = x => x.category?.trim() || "未分类";
 function library() {

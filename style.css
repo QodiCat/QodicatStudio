@@ -547,6 +547,18 @@ em {
   font-size: 12px;
   text-align: right;
 }
+.source-visit .read-today {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 12px;
+  background: #e2f7ee;
+  color: #08744d;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.source-visit .read-today::before { content: "✓"; }
 .source-visit time { display: block; font-variant-numeric: tabular-nums; }
 .source-visit time.overdue { color: #d12d40; font-weight: 600; }
 @media (max-width: 600px) {
